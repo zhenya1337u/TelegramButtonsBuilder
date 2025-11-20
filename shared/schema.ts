@@ -10,6 +10,7 @@ export const inlineButtonSchema = z.object({
   text: z.string().min(1, "Button text is required"),
   type: buttonTypeSchema,
   value: z.string().min(1, "Button value is required"),
+  isWide: z.boolean().optional(),
 });
 export type InlineButton = z.infer<typeof inlineButtonSchema>;
 

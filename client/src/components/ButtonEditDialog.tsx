@@ -11,6 +11,7 @@ import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { Switch } from "@/components/ui/switch";
 import type { InlineButton, ButtonType } from "@shared/schema";
 
 interface ButtonEditDialogProps {
@@ -24,16 +25,19 @@ export function ButtonEditDialog({ open, onOpenChange, button, onSave }: ButtonE
   const [text, setText] = useState("");
   const [type, setType] = useState<ButtonType>("callback");
   const [value, setValue] = useState("");
+  const [isWide, setIsWide] = useState(false);
 
   useEffect(() => {
     if (button) {
       setText(button.text);
       setType(button.type);
       setValue(button.value);
+      setIsWide(button.isWide || false);
     } else {
       setText("");
       setType("callback");
       setValue("");
+      setIsWide(false);
     }
   }, [button, open]);
 
@@ -45,6 +49,7 @@ export function ButtonEditDialog({ open, onOpenChange, button, onSave }: ButtonE
       text: text.trim() || "Button",
       type,
       value: value.trim() || (type === "callback" ? "data" : "https://example.com"),
+      isWide,
     };
     onSave(updatedButton);
   };
@@ -114,6 +119,24 @@ export function ButtonEditDialog({ open, onOpenChange, button, onSave }: ButtonE
                 Max 64 bytes for callback data
               </p>
             )}
+          </div>
+          
+          {/* Full Width */}
+          <div className="flex items-center justify-between rounded-lg border p-4">
+            <div>
+              <Label htmlFor="full-width" className="font-medium">
+                Full Width Button
+              </Label>
+              <p className="text-sm text-muted-foreground">
+                Display this button on its own row.
+              </p>
+            </div>
+            <Switch
+              id="full-width"
+              checked={isWide}
+              onCheckedChange={setIsWide}
+              data-testid="switch-full-width"
+            />
           </div>
         </div>
 
