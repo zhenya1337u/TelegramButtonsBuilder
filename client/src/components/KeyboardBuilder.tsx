@@ -15,11 +15,12 @@ import { nanoid } from "nanoid";
 import { Card } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
-import { Plus, Trash2, Keyboard } from "lucide-react";
+import { Plus, Trash2, Keyboard, LayoutGrid } from "lucide-react";
 
 import { DroppableRow } from "./dnd/DroppableRow";
 import { DraggableButton } from "./dnd/DraggableButton";
 import { ButtonEditDialog } from "./ButtonEditDialog";
+import { templates, type TemplateName } from "@/lib/templates";
 
 import type { KeyboardRow, InlineButton } from "@shared/schema";
 
@@ -60,6 +61,14 @@ export function KeyboardBuilder({ keyboard, setKeyboard }: KeyboardBuilderProps)
     };
     setEditingButton({ rowId, button: newButton });
     setIsDialogOpen(true);
+  };
+
+  const addTemplate = (templateName: TemplateName) => {
+    const templateGenerator = templates[templateName];
+    if (templateGenerator) {
+      const newRows = templateGenerator();
+      setKeyboard([...keyboard, ...newRows]);
+    }
   };
 
   const editButton = (rowId: string, button: InlineButton) => {
@@ -266,6 +275,21 @@ export function KeyboardBuilder({ keyboard, setKeyboard }: KeyboardBuilderProps)
               Add Row
             </Button>
           </div>
+
+          <div className="space-y-4 pt-4">
+            <div className="flex items-center gap-2">
+                <LayoutGrid className="w-5 h-5 text-muted-foreground" />
+                <Label className="text-lg font-medium">Templates</Label>
+            </div>
+            <div className="flex flex-wrap gap-2">
+                {(Object.keys(templates) as TemplateName[]).map(name => (
+                    <Button key={name} variant="outline" size="sm" onClick={() => addTemplate(name)}>
+                        {name}
+                    </Button>
+                ))}
+            </div>
+          </div>
+
         </div>
       </Card>
 
