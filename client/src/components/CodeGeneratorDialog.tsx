@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import {
   Dialog,
   DialogContent,
@@ -10,6 +10,8 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Copy, Check } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
+import { useTypingEffect } from "@/hooks/useTypingEffect";
+import { motion } from "framer-motion";
 import type { MessageConfig } from "@shared/schema";
 import { generatePythonCode } from "@/lib/codeGenerator";
 
@@ -23,7 +25,15 @@ export function CodeGeneratorDialog({ open, onOpenChange, config }: CodeGenerato
   const [copied, setCopied] = useState(false);
   const { toast } = useToast();
   
-  const generatedCode = generatePythonCode(config);
+  const [generatedCode, setGeneratedCode] = useState('');
+  
+  useEffect(() => {
+    if (open) {
+      setGeneratedCode(generatePythonCode(config));
+    }
+  }, [open, config]);
+
+  const displayedCode = useTypingEffect(generatedCode, 500);
 
   const handleCopy = async () => {
     try {
@@ -56,7 +66,7 @@ export function CodeGeneratorDialog({ open, onOpenChange, config }: CodeGenerato
         <div className="space-y-4">
           <div className="relative">
             <Textarea
-              value={generatedCode}
+              value={displayedCode}
               readOnly
               className="font-mono text-sm h-96 resize-none bg-muted"
               data-testid="textarea-generated-code"
@@ -64,23 +74,25 @@ export function CodeGeneratorDialog({ open, onOpenChange, config }: CodeGenerato
           </div>
 
           <div className="flex gap-2">
-            <Button
-              onClick={handleCopy}
-              className="flex-1"
-              data-testid="button-copy-code"
-            >
-              {copied ? (
-                <>
-                  <Check className="w-4 h-4 mr-2" />
-                  Copied!
-                </>
-              ) : (
-                <>
-                  <Copy className="w-4 h-4 mr-2" />
-                  Copy to Clipboard
-                </>
-              )}
-            </Button>
+            <motion.div className="flex-1" whileTap={{ scale: 0.95 }}>
+              <Button
+                onClick={handleCopy}
+                className="w-full"
+                data-testid="button-copy-code"
+              >
+                {copied ? (
+                  <>
+                    <Check className="w-4 h-4 mr-2" />
+                    Copied!
+                  </>
+                ) : (
+                  <>
+                    <Copy className="w-4 h-4 mr-2" />
+                    Copy to Clipboard
+                  </>
+                )}
+              </Button>
+            </motion.div>
             
             <Button
               variant="outline"

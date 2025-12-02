@@ -4,12 +4,20 @@ import { MessageEditor } from "@/components/MessageEditor";
 import { TelegramPreview } from "@/components/TelegramPreview";
 import { CodeGeneratorDialog } from "@/components/CodeGeneratorDialog";
 import type { MessageConfig, ParseMode, CodeLibrary, KeyboardRow } from "@shared/schema";
+import { useHistory } from "@/hooks/useHistory";
 
 export default function Home() {
   const [messageText, setMessageText] = useState("");
   const [parseMode, setParseMode] = useState<ParseMode>("HTML");
   const [imageUrl, setImageUrl] = useState("");
-  const [keyboard, setKeyboard] = useState<KeyboardRow[]>([]);
+  const { 
+    state: keyboard, 
+    set: setKeyboard, 
+    undo: undoKeyboard, 
+    redo: redoKeyboard, 
+    canUndo: canUndoKeyboard, 
+    canRedo: canRedoKeyboard 
+  } = useHistory<KeyboardRow[]>([]);
   const [codeLibrary, setCodeLibrary] = useState<CodeLibrary>("aiogram 3.x");
   const [showCodeDialog, setShowCodeDialog] = useState(false);
 
@@ -59,6 +67,10 @@ export default function Home() {
               codeLibrary={codeLibrary}
               setCodeLibrary={setCodeLibrary}
               onGenerateCode={() => setShowCodeDialog(true)}
+              undoKeyboard={undoKeyboard}
+              redoKeyboard={redoKeyboard}
+              canUndoKeyboard={canUndoKeyboard}
+              canRedoKeyboard={canRedoKeyboard}
             />
           </div>
 

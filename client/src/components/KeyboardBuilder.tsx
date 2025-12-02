@@ -1,7 +1,8 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import {
   DndContext,
   closestCenter,
+  pointerWithin,
   PointerSensor,
   useSensor,
   useSensors,
@@ -15,7 +16,14 @@ import { nanoid } from "nanoid";
 import { Card } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
-import { Plus, Trash2, Keyboard, LayoutGrid } from "lucide-react";
+import { Plus, Trash2, Keyboard, LayoutGrid, Undo, Redo } from "lucide-react";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
+
 
 import { DroppableRow } from "./dnd/DroppableRow";
 import { DraggableButton } from "./dnd/DraggableButton";
@@ -26,13 +34,34 @@ import type { KeyboardRow, InlineButton } from "@shared/schema";
 
 interface KeyboardBuilderProps {
   keyboard: KeyboardRow[];
-  setKeyboard: (keyboard: KeyboardRow[]) => void;
+  setKeyboard: (keyboard: KeyboardRow[] | ((current: KeyboardRow[]) => KeyboardRow[])) => void;
+  undo: () => void;
+  redo: () => void;
+  canUndo: boolean;
+  canRedo: boolean;
 }
 
-export function KeyboardBuilder({ keyboard, setKeyboard }: KeyboardBuilderProps) {
+export function KeyboardBuilder({ keyboard, setKeyboard, undo, redo, canUndo, canRedo }: KeyboardBuilderProps) {
   const [editingButton, setEditingButton] = useState<{ rowId: string; button: InlineButton } | null>(null);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [activeButton, setActiveButton] = useState<InlineButton | null>(null);
+
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.ctrlKey && event.key === 'z') {
+        event.preventDefault();
+        undo();
+      } else if (event.ctrlKey && (event.key === 'y' || (event.shiftKey && event.key === 'Z'))) {
+        event.preventDefault();
+        redo();
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [undo, redo]);
 
   const sensors = useSensors(
     useSensor(PointerSensor, {
@@ -44,11 +73,11 @@ export function KeyboardBuilder({ keyboard, setKeyboard }: KeyboardBuilderProps)
 
   const addRow = () => {
     const newRow: KeyboardRow = { id: nanoid(), buttons: [] };
-    setKeyboard([...keyboard, newRow]);
+    setKeyboard((current) => [...current, newRow]);
   };
 
   const removeRow = (rowId: string) => {
-    setKeyboard(keyboard.filter((row) => row.id !== rowId));
+    setKeyboard((current) => current.filter((row) => row.id !== rowId));
   };
 
   const addButtonToRow = (rowId: string) => {
@@ -67,7 +96,7 @@ export function KeyboardBuilder({ keyboard, setKeyboard }: KeyboardBuilderProps)
     const templateGenerator = templates[templateName];
     if (templateGenerator) {
       const newRows = templateGenerator();
-      setKeyboard([...keyboard, ...newRows]);
+      setKeyboard((current) => [...current, ...newRows]);
     }
   };
 
@@ -78,72 +107,78 @@ export function KeyboardBuilder({ keyboard, setKeyboard }: KeyboardBuilderProps)
 
   const saveButton = (button: InlineButton) => {
     if (!editingButton) return;
-    const { rowId, button: originalButton } = editingButton;
-
-    let tempKeyboard = [...keyboard];
-
-    // First, update or add the button in its current row
-    let isNewButton = true;
-    tempKeyboard = tempKeyboard.map(row => {
-      if (row.id === rowId) {
-        const existingIndex = row.buttons.findIndex(b => b.id === button.id);
-        if (existingIndex > -1) {
-          isNewButton = false;
-          const newButtons = [...row.buttons];
-          newButtons[existingIndex] = button;
-          return { ...row, buttons: newButtons };
-        } else {
-          return { ...row, buttons: [...row.buttons, button] };
-        }
-      }
-      return row;
-    });
-    
-    // If the button is marked as wide, move it to its own row.
-    if (button.isWide) {
-      let buttonToMove: InlineButton | undefined;
-      let originalRowIndex = -1;
-
-      tempKeyboard = tempKeyboard.map((row, index) => {
-        const btnIdx = row.buttons.findIndex(b => b.id === button.id);
-        if (btnIdx > -1) {
-          originalRowIndex = index;
-          [buttonToMove] = row.buttons.splice(btnIdx, 1);
+    const { rowId } = editingButton;
+  
+    setKeyboard(currentKeyboard => {
+      let tempKeyboard = [...currentKeyboard];
+  
+      // First, update or add the button in its current row
+      let isNewButton = true;
+      let buttonExists = false;
+      tempKeyboard = tempKeyboard.map(row => {
+        if (row.id === rowId) {
+          const existingIndex = row.buttons.findIndex(b => b.id === button.id);
+          if (existingIndex > -1) {
+            isNewButton = false;
+            buttonExists = true;
+            const newButtons = [...row.buttons];
+            newButtons[existingIndex] = button;
+            return { ...row, buttons: newButtons };
+          }
         }
         return row;
       });
-
-      if (buttonToMove) {
-        const newRow: KeyboardRow = { id: nanoid(), buttons: [buttonToMove] };
-        // If it was a new button in an existing row or it was not alone in its original row
-        if (isNewButton || tempKeyboard[originalRowIndex].buttons.length > 0) {
-            tempKeyboard.splice(originalRowIndex + 1, 0, newRow);
-        } else { // It was already alone, just update it in place
-            tempKeyboard[originalRowIndex] = newRow;
+  
+      // If it's a completely new button, add it.
+      if (isNewButton) {
+        const targetRowIndex = tempKeyboard.findIndex(r => r.id === rowId);
+        if (targetRowIndex > -1) {
+          buttonExists = true;
+          tempKeyboard[targetRowIndex].buttons.push(button);
         }
       }
-    }
-    
-    // Clean up any empty rows that might have been created
-    tempKeyboard = tempKeyboard.filter(row => row.buttons.length > 0 || row.id === rowId);
-    tempKeyboard = tempKeyboard.filter(row => row.buttons.length > 0);
-
-
-    setKeyboard(tempKeyboard);
+  
+      // If the button is marked as wide, move it to its own row.
+      if (button.isWide && buttonExists) {
+        let buttonToMove: InlineButton | undefined;
+        let originalRowIndex = -1;
+  
+        tempKeyboard = tempKeyboard.map((row, index) => {
+          const btnIdx = row.buttons.findIndex(b => b.id === button.id);
+          if (btnIdx > -1) {
+            if (row.buttons.length > 1) { // Only move if it's not already alone
+              originalRowIndex = index;
+              [buttonToMove] = row.buttons.splice(btnIdx, 1);
+            }
+          }
+          return row;
+        });
+  
+        if (buttonToMove && originalRowIndex > -1) {
+          const newRow: KeyboardRow = { id: nanoid(), buttons: [buttonToMove] };
+          tempKeyboard.splice(originalRowIndex + 1, 0, newRow);
+        }
+      }
+      
+      // Clean up any empty rows that might have been created
+      return tempKeyboard.filter(row => row.buttons.length > 0);
+    });
+  
     setIsDialogOpen(false);
     setEditingButton(null);
   };
 
   const deleteButton = (rowId: string, buttonId: string) => {
-    let tempKeyboard = keyboard.map((row) => {
-      if (row.id === rowId) {
-        return { ...row, buttons: row.buttons.filter((b) => b.id !== buttonId) };
-      }
-      return row;
+    setKeyboard((current) => {
+        let tempKeyboard = current.map((row) => {
+            if (row.id === rowId) {
+                return { ...row, buttons: row.buttons.filter((b) => b.id !== buttonId) };
+            }
+            return row;
+        });
+        // remove empty rows
+        return tempKeyboard.filter(row => row.buttons.length > 0);
     });
-    // remove empty rows
-    tempKeyboard = tempKeyboard.filter(row => row.buttons.length > 0);
-    setKeyboard(tempKeyboard);
   };
 
   function findRow(buttonId: string): KeyboardRow | undefined {
@@ -165,7 +200,6 @@ export function KeyboardBuilder({ keyboard, setKeyboard }: KeyboardBuilderProps)
     if (!over || !active.id) return;
   
     const activeRow = findRow(active.id as string);
-    // Find over row, whether it's the row itself or a button within the row
     const overRow = keyboard.find(r => r.id === over.id || r.buttons.some(b => b.id === over.id));
   
     if (!activeRow || !overRow) return;
@@ -173,39 +207,38 @@ export function KeyboardBuilder({ keyboard, setKeyboard }: KeyboardBuilderProps)
     const activeButton = activeRow.buttons.find(b => b.id === active.id);
     if (!activeButton) return;
   
-    // --- Validation Rules ---
-    // 1. Don't allow dropping a wide button on a row that is not empty
-    if (activeButton.isWide && overRow.buttons.length > 0 && overRow.id !== activeRow.id) {
-      return;
-    }
-    // 2. Don't allow dropping a normal button on a row with a wide button
-    if (!activeButton.isWide && overRow.buttons.some(b => b.isWide)) {
+    if (activeButton.isWide) return; // Wide buttons are not draggable.
+    
+    if (overRow.buttons.some(b => b.isWide)) {
       return;
     }
   
-    let newKeyboard = [...keyboard];
+    setKeyboard(currentKeyboard => {
+      let newKeyboard = [...currentKeyboard];
+    
+      // Moving to a different row
+      if (activeRow.id !== overRow.id) {
+        const activeRowIndex = newKeyboard.findIndex(r => r.id === activeRow.id);
+        const overRowIndex = newKeyboard.findIndex(r => r.id === overRow.id);
+        const overButtonIndex = overRow.buttons.findIndex(b => b.id === over.id);
+        const overIndex = overButtonIndex !== -1 ? overButtonIndex : overRow.buttons.length;
+        
+        const [movedButton] = newKeyboard[activeRowIndex].buttons.splice(newKeyboard[activeRowIndex].buttons.findIndex(b => b.id === active.id), 1);
+        newKeyboard[overRowIndex].buttons.splice(overIndex, 0, movedButton);
+        
+        // Remove empty rows
+        newKeyboard = newKeyboard.filter(r => r.buttons.length > 0);
   
-    // Moving to a different row
-    if (activeRow.id !== overRow.id) {
-      const activeRowIndex = newKeyboard.findIndex(r => r.id === activeRow.id);
-      const overRowIndex = newKeyboard.findIndex(r => r.id === overRow.id);
-      const overButtonIndex = overRow.buttons.findIndex(b => b.id === over.id);
-      const overIndex = overButtonIndex !== -1 ? overButtonIndex : overRow.buttons.length;
-      
-      const [movedButton] = newKeyboard[activeRowIndex].buttons.splice(newKeyboard[activeRowIndex].buttons.findIndex(b => b.id === active.id), 1);
-      newKeyboard[overRowIndex].buttons.splice(overIndex, 0, movedButton);
-      
-      // Remove empty rows
-      newKeyboard = newKeyboard.filter(r => r.buttons.length > 0);
-
-    } else { // Moving within the same row
-      const oldIndex = activeRow.buttons.findIndex(b => b.id === active.id);
-      const newIndex = overRow.buttons.findIndex(b => b.id === over.id);
-      if (oldIndex !== newIndex) {
-        newKeyboard[newKeyboard.findIndex(r => r.id === activeRow.id)].buttons = arrayMove(activeRow.buttons, oldIndex, newIndex);
+      } else { // Moving within the same row
+        const oldIndex = activeRow.buttons.findIndex(b => b.id === active.id);
+        const newIndex = overRow.buttons.findIndex(b => b.id === over.id);
+        if (oldIndex !== newIndex) {
+          const activeRowIndex = newKeyboard.findIndex(r => r.id === activeRow.id);
+          newKeyboard[activeRowIndex].buttons = arrayMove(activeRow.buttons, oldIndex, newIndex);
+        }
       }
-    }
-    setKeyboard(newKeyboard);
+      return newKeyboard;
+    });
   };
   
 
@@ -213,9 +246,37 @@ export function KeyboardBuilder({ keyboard, setKeyboard }: KeyboardBuilderProps)
     <>
       <Card className="p-6">
         <div className="space-y-4">
-          <div className="flex items-center gap-2">
-            <Keyboard className="w-5 h-5 text-muted-foreground" />
-            <Label className="text-lg font-medium">Inline Keyboard</Label>
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <Keyboard className="w-5 h-5 text-muted-foreground" />
+              <Label className="text-lg font-medium">Inline Keyboard</Label>
+            </div>
+            <div className="flex items-center gap-1">
+              <TooltipProvider>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button variant="ghost" size="icon" onClick={undo} disabled={!canUndo}>
+                      <Undo className="w-4 h-4" />
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent>
+                    <p>Undo (Ctrl+Z)</p>
+                  </TooltipContent>
+                </Tooltip>
+              </TooltipProvider>
+              <TooltipProvider>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button variant="ghost" size="icon" onClick={redo} disabled={!canRedo}>
+                      <Redo className="w-4 h-4" />
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent>
+                    <p>Redo (Ctrl+Y)</p>
+                  </TooltipContent>
+                </Tooltip>
+              </TooltipProvider>
+            </div>
           </div>
           
           <p className="text-sm text-muted-foreground">
@@ -224,7 +285,7 @@ export function KeyboardBuilder({ keyboard, setKeyboard }: KeyboardBuilderProps)
 
           <DndContext
             sensors={sensors}
-            collisionDetection={closestCenter}
+            collisionDetection={pointerWithin}
             onDragStart={handleDragStart}
             onDragEnd={handleDragEnd}
           >
@@ -268,7 +329,7 @@ export function KeyboardBuilder({ keyboard, setKeyboard }: KeyboardBuilderProps)
             <Button
               onClick={addRow}
               variant="outline"
-              className="flex-1"
+              className="flex-1 hover:-translate-y-0.5 hover:shadow-md transition-all"
               data-testid="button-add-row"
             >
               <Plus className="w-4 h-4 mr-2" />
@@ -283,7 +344,7 @@ export function KeyboardBuilder({ keyboard, setKeyboard }: KeyboardBuilderProps)
             </div>
             <div className="flex flex-wrap gap-2">
                 {(Object.keys(templates) as TemplateName[]).map(name => (
-                    <Button key={name} variant="outline" size="sm" onClick={() => addTemplate(name)}>
+                    <Button key={name} variant="outline" size="sm" onClick={() => addTemplate(name)} className="hover:-translate-y-0.5 hover:shadow-md transition-all">
                         {name}
                     </Button>
                 ))}

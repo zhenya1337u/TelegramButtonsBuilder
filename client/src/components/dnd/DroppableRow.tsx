@@ -1,9 +1,11 @@
 import { useDroppable } from "@dnd-kit/core";
 import { SortableContext, horizontalListSortingStrategy } from "@dnd-kit/sortable";
+import { AnimatePresence } from "framer-motion";
 import { DraggableButton } from "./DraggableButton";
 import { Plus } from "lucide-react";
 import type { KeyboardRow, InlineButton } from "@shared/schema";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 
 interface DroppableRowProps {
   row: KeyboardRow;
@@ -13,7 +15,7 @@ interface DroppableRowProps {
 }
 
 export function DroppableRow({ row, onEditButton, onDeleteButton, onAddButton }: DroppableRowProps) {
-  const { setNodeRef } = useDroppable({
+  const { setNodeRef, isOver } = useDroppable({
     id: row.id,
     disabled: row.buttons.some(b => b.isWide),
   });
@@ -24,17 +26,22 @@ export function DroppableRow({ row, onEditButton, onDeleteButton, onAddButton }:
     <SortableContext id={row.id} items={row.buttons.map(b => b.id)} strategy={horizontalListSortingStrategy}>
       <div
         ref={setNodeRef}
-        className="flex items-center gap-2 p-3 bg-muted/30 rounded-md min-h-[70px]"
+        className={cn(
+            "flex items-center gap-2 p-3 bg-muted/30 rounded-md min-h-[70px] transition-colors",
+            isOver && "bg-primary/10"
+        )}
       >
         <div className="flex flex-wrap gap-2 flex-1">
-          {row.buttons.map((button) => (
-            <DraggableButton
-              key={button.id}
-              button={button}
-              onEdit={() => onEditButton(button)}
-              onDelete={() => onDeleteButton(button.id)}
-            />
-          ))}
+          <AnimatePresence>
+            {row.buttons.map((button) => (
+              <DraggableButton
+                key={button.id}
+                button={button}
+                onEdit={() => onEditButton(button)}
+                onDelete={() => onDeleteButton(button.id)}
+              />
+            ))}
+          </AnimatePresence>
           {!isWideRow && (
             <Button
               size="sm"

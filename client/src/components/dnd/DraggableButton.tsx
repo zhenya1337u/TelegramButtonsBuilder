@@ -1,6 +1,7 @@
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { GripVertical, Trash2 } from "lucide-react";
+import { motion } from "framer-motion";
 import type { InlineButton } from "@shared/schema";
 import { cn } from "@/lib/utils";
 
@@ -27,21 +28,27 @@ export function DraggableButton({ button, onEdit, onDelete }: DraggableButtonPro
     opacity: isDragging ? 0.5 : 1,
   };
 
+  const dragProps = button.isWide ? {} : { ...attributes, ...listeners };
+
   return (
-    <div
+    <motion.div
       ref={setNodeRef}
       style={style}
+      layout
+      initial={{ opacity: 0, scale: 0.8 }}
+      animate={{ opacity: 1, scale: 1 }}
+      exit={{ opacity: 0, filter: 'blur(4px)', y: 20, scale: 0.8 }}
+      transition={{ type: "spring", stiffness: 500, damping: 30 }}
       className={cn(
         "flex items-center gap-2 group",
         button.isWide && "w-full flex-grow"
       )}
     >
       <div
-        {...attributes}
-        {...listeners}
+        {...dragProps}
         className={cn(
           "cursor-grab touch-none p-2",
-          button.isWide && "cursor-not-allowed"
+          button.isWide && "cursor-not-allowed opacity-50"
         )}
       >
         <GripVertical className="w-5 h-5 text-muted-foreground" />
@@ -60,6 +67,6 @@ export function DraggableButton({ button, onEdit, onDelete }: DraggableButtonPro
       >
         <Trash2 className="w-4 h-4 text-destructive" />
       </button>
-    </div>
+    </motion.div>
   );
 }
